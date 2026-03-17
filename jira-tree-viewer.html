@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JIRA Hierarchy Viewer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            color: #0052CC;
+        }
+
+        .config-section {
+            background: #f7f8f9;
+            padding: 20px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            font-family: monospace;
+        }
+
+        textarea {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        button {
+            background: #0052CC;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #0065FF;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            margin: 20px 0;
+            padding: 15px;
+            background: #E3FCEF;
+            border-left: 4px solid #00875A;
+            border-radius: 4px;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .error {
+            margin: 20px 0;
+            padding: 15px;
+            background: #FFEBE6;
+            border-left: 4px solid #DE350B;
+            border-radius: 4px;
+            display: none;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .tree {
+            margin-top: 20px;
+        }
+
+        .issue-item {
+            margin: 8px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: white;
+        }
+
+        .issue-header {
+            padding: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: background 0.2s;
+        }
+
+        .issue-header:hover {
+            background: #f7f8f9;
+        }
+
+        .expand-icon {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #666;
+        }
+
+        .expand-icon.empty {
+            visibility: hidden;
+        }
+
+        .issue-key {
+            font-weight: 600;
+            color: #0052CC;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .issue-key:hover {
+            text-decoration: underline;
+        }
+
+        .issue-type {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .type-epic { background: #6554C0; color: white; }
+        .type-story { background: #00875A; color: white; }
+        .type-task { background: #0052CC; color: white; }
+        .type-subtask { background: #0747A6; color: white; }
+        .type-bug { background: #DE350B; color: white; }
+        .type-default { background: #666; color: white; }
+
+        .issue-summary {
+            flex: 1;
+            font-size: 14px;
+        }
+
+        .issue-status {
+            padding: 4px 12px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .status-todo { background: #DFE1E6; color: #42526E; }
+        .status-in-progress { background: #0052CC; color: white; }
+        .status-done { background: #00875A; color: white; }
+        .status-closed { background: #00875A; color: white; }
+        .status-default { background: #DFE1E6; color: #42526E; }
+
+        .issue-details {
+            padding: 0 12px 12px 44px;
+            font-size: 13px;
+            color: #666;
+            display: none;
+        }
+
+        .issue-details.expanded {
+            display: block;
+        }
+
+        .detail-row {
+            margin: 4px 0;
+            display: flex;
+            gap: 8px;
+        }
+
+        .detail-label {
+            font-weight: 600;
+            min-width: 100px;
+        }
+
+        .issue-children {
+            padding-left: 32px;
+            display: none;
+        }
+
+        .issue-children.expanded {
+            display: block;
+        }
+
+        .stats {
+            margin: 20px 0;
+            padding: 15px;
+            background: #DEEBFF;
+            border-radius: 4px;
+            display: none;
+        }
+
+        .stats.active {
+            display: block;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #0052CC;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌲 JIRA Hierarchy Viewer</h1>
+
+        <div class="config-section">
+            <div class="form-group">
+                <label for="jiraUrl">JIRA URL</label>
+                <input type="text" id="jiraUrl" placeholder="https://issues.redhat.com">
+            </div>
+
+            <div class="form-group">
+                <label for="jiraToken">Personal Access Token</label>
+                <input type="password" id="jiraToken" placeholder="Your JIRA token">
+            </div>
+
+            <div class="form-group">
+                <label for="jqlQuery">JQL Query</label>
+                <textarea id="jqlQuery" placeholder='labels = "dg-feature" AND status != Closed ORDER BY created DESC'>labels = "dg-feature" AND status != Closed ORDER BY created DESC</textarea>
+            </div>
+
+            <button id="fetchButton" onclick="fetchIssues()">Load Issues</button>
+        </div>
+
+        <div class="loading" id="loading">
+            Loading issues from JIRA...
+        </div>
+
+        <div class="error" id="error"></div>
+
+        <div class="stats" id="stats">
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total Issues</div>
+                    <div class="stat-value" id="statTotal">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Top Level</div>
+                    <div class="stat-value" id="statTopLevel">0</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">With Children</div>
+                    <div class="stat-value" id="statWithChildren">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tree" id="tree"></div>
+    </div>
+
+    <script>
+        let jiraUrl = '';
+        let jiraToken = '';
+        let issuesCache = new Map();
+
+        // Try to load from environment (won't work in browser, but good for documentation)
+        document.getElementById('jiraUrl').value = 'https://issues.redhat.com';
+
+        function showLoading(show) {
+            document.getElementById('loading').classList.toggle('active', show);
+            document.getElementById('fetchButton').disabled = show;
+        }
+
+        function showError(message) {
+            const errorEl = document.getElementById('error');
+            errorEl.textContent = message;
+            errorEl.classList.add('active');
+        }
+
+        function hideError() {
+            document.getElementById('error').classList.remove('active');
+        }
+
+        async function fetchFromJira(endpoint, params = {}) {
+            const url = new URL(`${jiraUrl}/rest/api/2/${endpoint}`);
+            Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
+
+            const response = await fetch(url, {
+                headers: {
+                    'Authorization': `Bearer ${jiraToken}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error(`JIRA API error: ${response.status} ${response.statusText}`);
+            }
+
+            return await response.json();
+        }
+
+        async function fetchIssueChildren(issueKey) {
+            // Check cache first
+            if (issuesCache.has(issueKey)) {
+                return issuesCache.get(issueKey);
+            }
+
+            try {
+                // Fetch subtasks and linked issues
+                const issue = await fetchFromJira(`issue/${issueKey}`, {
+                    fields: 'subtasks,issuelinks'
+                });
+
+                const children = [];
+
+                // Add subtasks
+                if (issue.fields.subtasks && issue.fields.subtasks.length > 0) {
+                    for (const subtask of issue.fields.subtasks) {
+                        const fullSubtask = await fetchFromJira(`issue/${subtask.key}`, {
+                            fields: 'summary,status,assignee,reporter,created,updated,duedate,issuetype,subtasks,issuelinks'
+                        });
+                        children.push(fullSubtask);
+                    }
+                }
+
+                // Add child issues (stories under epics, etc.)
+                const childJql = `parent = ${issueKey}`;
+                const childResults = await fetchFromJira('search', {
+                    jql: childJql,
+                    fields: 'summary,status,assignee,reporter,created,updated,duedate,issuetype,subtasks,issuelinks',
+                    maxResults: 100
+                });
+
+                if (childResults.issues) {
+                    children.push(...childResults.issues);
+                }
+
+                issuesCache.set(issueKey, children);
+                return children;
+            } catch (error) {
+                console.error(`Error fetching children for ${issueKey}:`, error);
+                return [];
+            }
+        }
+
+        function getIssueTypeClass(typeName) {
+            const type = typeName.toLowerCase();
+            if (type.includes('epic')) return 'type-epic';
+            if (type.includes('story')) return 'type-story';
+            if (type.includes('task')) return 'type-task';
+            if (type.includes('sub-task') || type.includes('subtask')) return 'type-subtask';
+            if (type.includes('bug')) return 'type-bug';
+            return 'type-default';
+        }
+
+        function getStatusClass(statusName) {
+            const status = statusName.toLowerCase();
+            if (status.includes('to do') || status.includes('new') || status.includes('open')) return 'status-todo';
+            if (status.includes('in progress') || status.includes('in dev')) return 'status-in-progress';
+            if (status.includes('done') || status.includes('resolved')) return 'status-done';
+            if (status.includes('closed')) return 'status-closed';
+            return 'status-default';
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        function createIssueElement(issue, level = 0) {
+            const issueType = issue.fields.issuetype.name;
+            const issueKey = issue.key;
+            const summary = issue.fields.summary;
+            const status = issue.fields.status.name;
+            const assignee = issue.fields.assignee ? issue.fields.assignee.displayName : 'Unassigned';
+            const reporter = issue.fields.reporter ? issue.fields.reporter.displayName : 'Unknown';
+            const created = formatDate(issue.fields.created);
+            const updated = formatDate(issue.fields.updated);
+            const dueDate = formatDate(issue.fields.duedate);
+
+            const div = document.createElement('div');
+            div.className = 'issue-item';
+            div.dataset.key = issueKey;
+
+            const header = document.createElement('div');
+            header.className = 'issue-header';
+
+            // Expand icon (will be filled if has children)
+            const expandIcon = document.createElement('div');
+            expandIcon.className = 'expand-icon empty';
+            expandIcon.textContent = '▶';
+            header.appendChild(expandIcon);
+
+            // Issue type badge
+            const typeBadge = document.createElement('span');
+            typeBadge.className = `issue-type ${getIssueTypeClass(issueType)}`;
+            typeBadge.textContent = issueType;
+            header.appendChild(typeBadge);
+
+            // Issue key (link)
+            const keyLink = document.createElement('a');
+            keyLink.className = 'issue-key';
+            keyLink.href = `${jiraUrl}/browse/${issueKey}`;
+            keyLink.target = '_blank';
+            keyLink.textContent = issueKey;
+            keyLink.onclick = (e) => e.stopPropagation();
+            header.appendChild(keyLink);
+
+            // Summary
+            const summarySpan = document.createElement('span');
+            summarySpan.className = 'issue-summary';
+            summarySpan.textContent = summary;
+            header.appendChild(summarySpan);
+
+            // Status
+            const statusSpan = document.createElement('span');
+            statusSpan.className = `issue-status ${getStatusClass(status)}`;
+            statusSpan.textContent = status;
+            header.appendChild(statusSpan);
+
+            div.appendChild(header);
+
+            // Details section
+            const details = document.createElement('div');
+            details.className = 'issue-details';
+            details.innerHTML = `
+                <div class="detail-row">
+                    <span class="detail-label">Assignee:</span>
+                    <span>${assignee}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Reporter:</span>
+                    <span>${reporter}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Created:</span>
+                    <span>${created}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Updated:</span>
+                    <span>${updated}</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Due Date:</span>
+                    <span>${dueDate}</span>
+                </div>
+            `;
+            div.appendChild(details);
+
+            // Children container
+            const childrenContainer = document.createElement('div');
+            childrenContainer.className = 'issue-children';
+            div.appendChild(childrenContainer);
+
+            // Click handler for expand/collapse
+            header.onclick = async () => {
+                const isExpanded = details.classList.contains('expanded');
+
+                if (isExpanded) {
+                    details.classList.remove('expanded');
+                    childrenContainer.classList.remove('expanded');
+                    expandIcon.textContent = '▶';
+                } else {
+                    details.classList.add('expanded');
+                    expandIcon.textContent = '▼';
+
+                    // Fetch and render children if not already done
+                    if (childrenContainer.children.length === 0) {
+                        const children = await fetchIssueChildren(issueKey);
+
+                        if (children.length > 0) {
+                            expandIcon.classList.remove('empty');
+                            childrenContainer.classList.add('expanded');
+
+                            for (const child of children) {
+                                const childElement = createIssueElement(child, level + 1);
+                                childrenContainer.appendChild(childElement);
+                            }
+                        } else {
+                            expandIcon.classList.add('empty');
+                        }
+                    } else {
+                        childrenContainer.classList.add('expanded');
+                    }
+                }
+            };
+
+            return div;
+        }
+
+        async function fetchIssues() {
+            jiraUrl = document.getElementById('jiraUrl').value.trim();
+            jiraToken = document.getElementById('jiraToken').value.trim();
+            const jqlQuery = document.getElementById('jqlQuery').value.trim();
+
+            if (!jiraUrl || !jiraToken || !jqlQuery) {
+                showError('Please fill in all fields');
+                return;
+            }
+
+            hideError();
+            showLoading(true);
+            issuesCache.clear();
+
+            try {
+                const data = await fetchFromJira('search', {
+                    jql: jqlQuery,
+                    fields: 'summary,status,assignee,reporter,created,updated,duedate,issuetype,subtasks,issuelinks',
+                    maxResults: 100
+                });
+
+                const tree = document.getElementById('tree');
+                tree.innerHTML = '';
+
+                if (data.issues && data.issues.length > 0) {
+                    let withChildrenCount = 0;
+
+                    for (const issue of data.issues) {
+                        const issueElement = createIssueElement(issue);
+                        tree.appendChild(issueElement);
+
+                        // Pre-check if issue has children for stats
+                        const hasSubtasks = issue.fields.subtasks && issue.fields.subtasks.length > 0;
+                        if (hasSubtasks) withChildrenCount++;
+                    }
+
+                    // Update stats
+                    document.getElementById('statTotal').textContent = data.issues.length;
+                    document.getElementById('statTopLevel').textContent = data.issues.length;
+                    document.getElementById('statWithChildren').textContent = withChildrenCount;
+                    document.getElementById('stats').classList.add('active');
+                } else {
+                    tree.innerHTML = '<p>No issues found matching the query.</p>';
+                }
+            } catch (error) {
+                showError(`Error: ${error.message}`);
+                console.error('Fetch error:', error);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Allow Enter key in inputs to trigger fetch
+        document.querySelectorAll('input, textarea').forEach(el => {
+            el.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    fetchIssues();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
